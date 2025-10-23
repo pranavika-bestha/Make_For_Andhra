@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Tomato Advisor — Alerts & Guidance</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#f4fbf4;
+      --card:#ffffff;
+      --accent:#2d6a4f;
+      --ok:#2d9a66;
+      --warn:#f0ad4e;
+      --bad:#e63946;
+      --excess:#ff8547;
+      --muted:#556;
+    }
+    body{
+      font-family: Inter, system-ui, Arial;
+      background:var(--bg);
+      margin:0;
+      padding:24px;
+      display:flex;
+      justify-content:center;
+    }
+    .app {
+      width:900px;
+      max-width:96%;
+      background:var(--card);
+      border-radius:12px;
+      box-shadow:0 8px 30px rgba(10,20,10,0.06);
+      padding:20px;
+    }
+    header{
+      display:flex;
+      align-items:center;
+      gap:12px;
+      margin-bottom:12px;
+    }
+    header h1{
+      margin:0;
+      font-size:20px;
+      color:var(--accent);
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr 360px;
+      gap:18px;
+    }
+
+    .panel{
+      background:#fbfffb;
+      border-radius:10px;
+      padding:14px;
+      border:1px solid rgba(40,80,40,0.04);
+    }
+
+    label{display:block;font-weight:600;margin-top:10px;color:var(--muted);}
+    select,input[type="number"]{
+      width:100%;
+      padding:8px 10px;
+      margin-top:6px;
+      border:1px solid #dfe9df;
+      border-radius:8px;
+      box-sizing:border-box;
+    }
+    .row {display:flex; gap:10px;}
+    .row > * {flex:1}
+
+    button{
+      margin-top:14px;
+      width:100%;
+      background:var(--accent);
+      color:white;
+      border:none;
+      padding:10px;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:700;
+    }
+    .alerts{margin-top:12px; display:grid; gap:8px}
+    .alert {
+      padding:10px;
+      border-radius:8px;
+      font-weight:600;
+      color:white;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .alert .msg {flex:1; margin-right:10px; font-weight:600;}
+    .alert.ok{background:var(--ok)}
+    .alert.warn{background:var(--warn); color:#2b2b2b;}
+    .alert.bad{background:var(--bad);}
+    .alert.excess{background:var(--excess); color:#2b2b2b;}
+
+    .guide { margin-top:12px; background:#f7fff7; padding:10px; border-radius:8px; color:#133; }
+    .small {font-size:13px; color:#2f4f3f;}
+    .chart-card { padding:12px; border-radius:8px; background:white; border:1px solid #eef7ee; }
+
+    ul.schedule { padding-left:18px; margin:8px 0;}
+    .badge { font-size:12px; padding:6px 8px; border-radius:8px; background:#eef8ef; display:inline-block; margin-right:6px; color:var(--accent); font-weight:700;}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🍅 Smart Tomato Advisor — Alerts & Guidance</h1>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Inputs + Recommendations -->
+      <div class="panel">
+        <label>Tomato Type</label>
+        <select id="type">
+          <option value="hybrid">Hybrid</option>
+          <option value="determinate">Determinate (Normal)</option>
+        </select>
+
+        <label>Growth Stage</label>
+        <select id="stage">
+          <option value="seedling">Seedling</option>
+          <option value="vegetative">Vegetative</option>
+          <option value="flowering">Flowering</option>
+          <option value="fruiting">Fruiting</option>
+        </select>
+
+        <label>Irrigation Method</label>
+        <select id="irrigation">
+          <option value="drip">Drip</option>
+          <option value="fertigation">Fertigation</option>
+        </select>
+
+        <hr style="margin:12px 0; border:none; border-top:1px dashed #e6efe6;" />
+
+        <label>Current soil Nitrogen (N) — kg / acre</label>
+        <input id="soilN" type="number" min="0" step="0.1" value="0" />
+
+        <label>Current soil Phosphorus (P) — kg / acre</label>
+        <input id="soilP" type="number" min="0" step="0.1" value="0" />
+
+        <label>Current soil Potassium (K) — kg / acre</label>
+        <input id="soilK" type="number" min="0" step="0.1" value="0" />
+
+        <label>Soil moisture (%)</label>
+        <input id="moisture" type="number" min="0" max="100" step="1" value="40" />
+
+        <label style="margin-top:10px;">Micro-nutrients applied recently?</label>
+        <div class="row">
+          <select id="micros">
+            <option value="no">No — not in last 30 days</option>
+            <option value="yes">Yes — applied within 30 days</option>
+          </select>
+          <div style="flex:0 0 120px;">
+            <button id="analyzeBtn">Analyze</button>
+          </div>
+        </div>
+
+        <div id="recommendBlock" style="display:none;">
+          <div class="guide" id="recommendText"></div>
+
+          <div style="margin-top:10px;">
+            <div class="small">Suggested schedule</div>
+            <ul class="schedule">
+              <li>Base fertilizer: before planting (follow recommendation above).</li>
+              <li>Micro-nutrients: every <strong>30 days</strong> during flowering/fruiting.</li>
+              <li>Adjust N every 15 days based on plant stage and soil tests.</li>
+              <li>Avoid heavy irrigation immediately after fertigation.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Alerts + Chart -->
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="panel chart-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div class="badge">Realtime Alerts</div>
+              <div class="small">Instant guidance based on your inputs</div>
+            </div>
+            <div class="small">Tip: Change values and click <strong>Analyze</strong></div>
+          </div>
+
+          <div class="alerts" id="alertsContainer" style="margin-top:12px;"></div>
+          <div id="guidanceBox" class="guide" style="display:none;"></div>
+        </div>
+
+        <div class="panel chart-card">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div>
+              <div class="badge">N-P-K Chart</div>
+              <div class="small">Current vs Recommended (kg/acre)</div>
+            </div>
+            <div class="small">Helps visualise gaps</div>
+          </div>
+          <canvas id="npkChart" style="margin-top:8px;"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // --- Recommended values per type (kg per acre) ---
+  const RECOMMENDED = {
+    hybrid: { N: 200, P: 250, K: 250 },
+    determinate: { N: 60, P: 24, K: 24 }
+  };
+
+  // thresholds (fractions of recommended)
+  // <0.8 -> Low (red), 0.8-0.95 -> Warning (yellow), 0.95-1.10 -> Good (green), >1.10 -> Excess (orange)
+  function evaluateRatio(ratio) {
+    if (ratio < 0.8) return 'low';
+    if (ratio < 0.95) return 'warning';
+    if (ratio <= 1.10) return 'good';
+    return 'excess';
+  }
+
+  const alertsContainer = document.getElementById('alertsContainer');
+  const guidanceBox = document.getElementById('guidanceBox');
+  const recommendBlock = document.getElementById('recommendBlock');
+  const recommendText = document.getElementById('recommendText');
+
+  // Chart setup
+  const ctx = document.getElementById('npkChart').getContext('2d');
+  let npkChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Nitrogen (N)', 'Phosphorus (P)', 'Potassium (K)'],
+      datasets: [
+        { label: 'Current (kg/acre)', data: [0,0,0], backgroundColor: '#a8e6cf' },
+        { label: 'Recommended (kg/acre)', data: [0,0,0], backgroundColor: '#2d6a4f' }
+      ]
+    },
+    options: {
+      responsive:true,
+      scales: { y: { beginAtZero:true } }
+    }
+  });
+
+  document.getElementById('analyzeBtn').addEventListener('click', analyze);
+
+  function analyze(){
+    // read inputs
+    const type = document.getElementById('type').value;
+    const stage = document.getElementById('stage').value;
+    const irrigation = document.getElementById('irrigation').value;
+    const soilN = parseFloat(document.getElementById('soilN').value) || 0;
+    const soilP = parseFloat(document.getElementById('soilP').value) || 0;
+    const soilK = parseFloat(document.getElementById('soilK').value) || 0;
+    const moisture = parseFloat(document.getElementById('moisture').value) || 0;
+    const micros = document.getElementById('micros').value;
+
+    // recommended
+    const rec = RECOMMENDED[type];
+
+    // clear old alerts
+    alertsContainer.innerHTML = '';
+    guidanceBox.style.display = 'none';
+    recommendBlock.style.display = 'block';
+
+    // prepare result text for recommendBlock
+    recommendText.innerHTML = `<strong>Recommendation for ${type === 'hybrid' ? 'Hybrid' : 'Determinate (Normal)'} tomatoes:</strong>
+      <div class="small" style="margin-top:6px;">
+        Apply <strong>${rec.N} kg N</strong>, <strong>${rec.P} kg P</strong>, <strong>${rec.K} kg K</strong> per acre as baseline.
+        ${ (stage === 'flowering' || stage === 'fruiting') ? '<br>Apply micro-nutrients (Zinc, Boron, Iron) every 30 days.' : '' }
+      </div>`;
+
+    // compute ratios
+    const rN = safeRatio(soilN, rec.N);
+    const rP = safeRatio(soilP, rec.P);
+    const rK = safeRatio(soilK, rec.K);
+
+    // evaluate and push alerts
+    pushAlert('Nitrogen (N)', evaluateRatio(rN), soilN, rec.N, rN);
+    pushAlert('Phosphorus (P)', evaluateRatio(rP), soilP, rec.P, rP);
+    pushAlert('Potassium (K)', evaluateRatio(rK), soilK, rec.K, rK);
+
+    // micro-nutrient alert
+    if ((stage === 'flowering' || stage === 'fruiting') && micros === 'no') {
+      pushCustom('Micro-nutrients missing', 'bad', 'Micro-nutrients (Zn, B, Fe) are important now. Apply a foliar spray or soil dose within 7 days to improve fruit set and quality.');
+    } else {
+      pushCustom('Micro-nutrients', 'ok', micros === 'yes' ? 'Micro-nutrients recently applied — good.' : 'Not urgent at this stage.');
+    }
+
+    // fertigation + moisture checks (leaching risk)
+    if (irrigation === 'fertigation') {
+      if (moisture >= 80) {
+        pushCustom('Leaching risk', 'warn', 'Soil moisture is high and you use fertigation — nutrients may be washing away. Wait for moisture to decrease before next fertigation.');
+      } else {
+        pushCustom('Fertigation advice', 'ok', 'If using fertigation, avoid heavy irrigation for 12-24 hours after applying nutrients to reduce leaching.');
+      }
+    }
+
+    // general moisture advice
+    if (moisture < 30) {
+      pushCustom('Soil moisture low', 'warn', 'Soil moisture is low — consider irrigation soon to help nutrient uptake.');
+    } else if (moisture > 90) {
+      pushCustom('Soil waterlogged', 'bad', 'Soil is too wet — waterlogging can reduce nutrient uptake and harm roots. Improve drainage if possible.');
+    }
+
+    // combined guidance text
+    const suggestions = buildGuidance({rN,rP,rK,moisture,irrigation,type,stage});
+    guidanceBox.innerHTML = suggestions;
+    guidanceBox.style.display = 'block';
+
+    // update chart
+    updateChart([soilN, soilP, soilK],[rec.N, rec.P, rec.K]);
+  }
+
+  function safeRatio(current, recommended){
+    if (recommended === 0) return Infinity;
+    return current / recommended;
+  }
+
+  function pushAlert(name, status, current, recommended, ratio){
+    let el = document.createElement('div');
+    el.className = 'alert';
+    let label = `${name}: ${current} / ${recommended} kg/acre`;
+    if (status === 'low') { el.classList.add('bad'); el.innerHTML = `<div class="msg">${label}</div><div>⚠️ LOW — add fertilizer</div>`; }
+    else if (status === 'warning') { el.classList.add('warn'); el.innerHTML = `<div class="msg">${label}</div><div>⚠️ Slightly low</div>`; }
+    else if (status === 'good') { el.classList.add('ok'); el.innerHTML = `<div class="msg">${label}</div><div>✅ Good</div>`; }
+    else { el.classList.add('excess'); el.innerHTML = `<div class="msg">${label}</div><div>⚠️ Excess — stop adding</div>`; }
+    alertsContainer.appendChild(el);
+  }
+
+  function pushCustom(title, kind, message) {
+    let el = document.createElement('div');
+    el.className = 'alert ' + (kind === 'ok' ? 'ok' : (kind === 'warn' ? 'warn' : (kind==='bad'?'bad':'excess')));
+    el.innerHTML = `<div class="msg"><strong>${title}</strong><div style="font-weight:600; font-size:13px; margin-top:6px; color:inherit">${message}</div></div>`;
+    alertsContainer.appendChild(el);
+  }
+
+  function buildGuidance({rN,rP,rK,moisture,irrigation,type,stage}){
+    let lines = [];
+    // nitrogen guidance
+    if (rN < 0.8) lines.push('Nitrogen is low — consider top-dressing with recommended N fertilizer (e.g., urea) split across next 2-3 applications.');
+    else if (rN < 0.95) lines.push('Nitrogen slightly low — small top-up will help vegetative growth.');
+    else if (rN > 1.10) lines.push('Nitrogen is in excess — stop N applications; excess N can reduce fruit quality.');
+    else lines.push('Nitrogen is at a healthy level.');
+
+    // phosphorus guidance
+    if (rP < 0.8) lines.push('Phosphorus is low — apply a P-rich fertilizer or bone meal before flowering to support root and flower development.');
+    else if (rP > 1.10) lines.push('Phosphorus high — avoid extra P; it is not readily leached but can tie up micronutrients.');
+
+    // potassium guidance
+    if (rK < 0.8) lines.push('Potassium is low — K is important for fruit size and sugar — apply potash as recommended.');
+    else if (rK > 1.10) lines.push('Potassium high — avoid more K; balance with other nutrients.');
+
+    // moisture and fertigation
+    if (irrigation === 'fertigation') {
+      if (moisture >= 80) lines.push('Because you use fertigation and soil moisture is high, schedule fertigation when soil moisture drops to avoid leaching.');
+      else lines.push('When fertigation is used, wait 12–24 hours before heavy irrigation to let plants take up nutrients.');
+    } else {
+      if (moisture < 35) lines.push('Soil moisture is low — proper watering increases nutrient uptake; prefer smaller frequent drip cycles.');
+    }
+
+    // stage-specific tips
+    if (stage === 'vegetative') lines.push('At vegetative stage, support leaf and stem growth with balanced N.');
+    if (stage === 'flowering' || stage === 'fruiting') lines.push('At flowering/fruiting stage, reduce heavy N; focus on K and micro-nutrients for fruit quality.');
+
+    return `<strong>Actionable Guidance</strong><div style="margin-top:8px;">${lines.map(l=>`<div style="margin:6px 0;">• ${l}</div>`).join('')}</div>`;
+  }
+
+  function updateChart(currentArr, recArr){
+    npkChart.data.datasets[0].data = currentArr;
+    npkChart.data.datasets[1].data = recArr;
+    // scale Y max to slightly above max recommended/current
+    const maxVal = Math.max(...currentArr.concat(recArr), 10);
+    npkChart.options.scales.y.max = Math.ceil(maxVal * 1.2);
+    npkChart.update();
+  }
+
+  // prefill with a sample for convenience
+  document.getElementById('soilN').value = 40;
+  document.getElementById('soilP').value = 10;
+  document.getElementById('soilK').value = 20;
+  analyze();
+
+</script>
+</body>
+</html>
